@@ -7,7 +7,7 @@
 # so if a changeset hasn't been modified in at least that long, we can
 # safely assume that it won't change again in the future.
 
-find stage-data/changesets/ -type f -mtime +3 -printf '%P\n' \
+find stage-data/changesets/ -type f -mtime +1 -printf '%P\n' \
   | cut -d '.' -f1 \
   | while read changeset_id; do
     echo "removing files for changeset $changeset_id"
