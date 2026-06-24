@@ -1,0 +1,4 @@
+# nginx que sirve los augmented diffs (:8083). Config horneada (no se puede bind-mount desde la
+# unidad de red). Sirve el volumen osmcha-stage montado en /srv (los .adiff en /srv/bucket-data).
+FROM nginx:alpine
+COPY nginx-adiff.conf /etc/nginx/conf.d/default.conf

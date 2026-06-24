@@ -1,37 +1,49 @@
 #!/bin/bash
+# Adaptado de osmx-adiff-builder/update.sh (CC0). Cambios para Custom-OSM:
+#  - Listado de secuencias SIN osm-cli: osm-cli (0.2.4) requiere ficheros de estado por-secuencia
+#    (NNN/NNN/NNN.state.txt) que osmdbt no genera (solo el state.txt raíz) -> panica. Lo sustituimos
+#    por un bucle trivial que lee el state.txt raíz y enumera, como sugiere el propio informe.
+#  - nullglob + manejo de errores para minutos sin cambios.
+# Uso: update.sh <planet.osmx>
+set -uo pipefail
+shopt -s nullglob
 
-# Usage: update.sh planet.osmx
-#
-# For each new replication file since planet.osmx was last updated, generates
-# per-changeset augmented diffs (using `osmx-rs augmented-diff --split`) and
-# writes them to /mnt/osmcha/stage-data/split-adiffs/<changeset_id>/<seqno>.adiff,
-# then applies the replication file to planet.osmx via `osmx update`.
-#
-# This script runs once and then exits. How long it takes to run depends on
-# how far behind planet.osmx is compared to the latest available seqno on the
-# replication server. To keep your planet.osmx continuously up to date, you
-# should run this script in a cron job once per minute. It is good practice
-# to use flock to ensure that only one instance of the job is running at a time.
+DB="$1"
+REPL_URL="${REPLICATION_URL:?REPLICATION_URL no definido}"
+STAGE="${STAGE_DIR:-/mnt/osmcha}"
+cd /tmp
 
-set -euxo pipefail
+# Secuencia/tiempo actuales del feed (state.txt raíz, formato osmdbt: sequenceNumber= / timestamp=)
+state=$(curl -sf "$REPL_URL/state.txt") || { echo "[update] no se pudo leer $REPL_URL/state.txt"; exit 0; }
+cur=$(printf '%s\n' "$state" | sed -n 's/^sequenceNumber=//p' | tr -d '[:space:]')
+ts=$(printf '%s\n' "$state"  | sed -n 's/^timestamp=//p'      | tr -d '[:space:]' | tr -d '\\')
+from=$(( $(osmx query "$DB" seqnum) + 1 ))
 
-osm replication minute --seqno $(osmx query $1 seqnum) \
-  | while read seqno timestamp url; do
-  test -z "$seqno" && continue # skip blank lines or empty output
+[ -z "$cur" ] && { echo "[update] state.txt sin sequenceNumber"; exit 0; }
 
-  curl -sL $url | gzip -d > $seqno.osc
+seqno="$from"
+while [ "$seqno" -le "$cur" ]; do
+  p=$(printf "%09d" "$seqno")
+  url="$REPL_URL/${p:0:3}/${p:3:3}/${p:6:3}.osc.gz"
+
+  if ! curl -sfL "$url" | gzip -d > "$seqno.osc"; then
+    echo "[update] sin/.osc para seq $seqno ($url), salto"; rm -f "$seqno.osc"; seqno=$((seqno+1)); continue
+  fi
 
   tmpdir=$(mktemp -d)
-  time osmx-rs augmented-diff --split $1 $seqno.osc $tmpdir
+  if osmx-rs augmented-diff --split "$DB" "$seqno.osc" "$tmpdir"; then
+    for file in "$tmpdir"/*.adiff; do
+      changeset=$(basename -s .adiff "$file")
+      mkdir -p "$STAGE/stage-data/split-adiffs/$changeset/"
+      mv "$file" "$STAGE/stage-data/split-adiffs/$changeset/$seqno.adiff"
+    done
+  else
+    echo "[update] augmented-diff fallo en seq $seqno"
+  fi
+  rm -rf "$tmpdir"
 
-  for file in $tmpdir/*.adiff; do
-    changeset=$(basename -s .adiff $file)
-    mkdir -p /mnt/osmcha/stage-data/split-adiffs/$changeset/
-    mv $file /mnt/osmcha/stage-data/split-adiffs/$changeset/$seqno.adiff
-  done
-
-  rm -rf $tmpdir
-
-  osmx update $1 $seqno.osc $seqno $timestamp --commit
-  rm $seqno.osc
+  # Avanza el espejo OSMExpress (imprescindible para el siguiente diff)
+  osmx update "$DB" "$seqno.osc" "$seqno" "$ts" --commit
+  rm -f "$seqno.osc"
+  seqno=$((seqno+1))
 done
