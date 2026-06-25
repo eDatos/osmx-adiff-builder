@@ -1,9 +1,9 @@
-# Imagen adiff-builder (Custom-OSM / ISTAC)
-# Compila/instala los TRES binarios del pipeline de augmented diffs SIN modificar su código:
-#   - osmx     (C++, bdon/OSMExpress)   -> expand/query/update de la base OSMExpress (.osmx)
-#   - osmx-rs  (Rust, jake-low/osmx-rs) -> augmented-diff --split  (crate publicado como "osmx")
-#   - osm      (Rust, jake-low/osm-cli) -> osm replication <url>   (lista ficheros de replicación)
-# Más: make, python3, xmlstarlet, curl (para los scripts blueprint de osmx-adiff-builder).
+# adiff-builder image (Custom-OSM / ISTAC)
+# Builds/installs the THREE binaries of the augmented-diff pipeline WITHOUT modifying their code:
+#   - osmx     (C++, bdon/OSMExpress)   -> expand/query/update of the OSMExpress store (.osmx)
+#   - osmx-rs  (Rust, jake-low/osmx-rs) -> augmented-diff --split  (crate published as "osmx")
+#   - osm      (Rust, jake-low/osm-cli) -> osm replication <url>   (lists replication files)
+# Plus: make, python3, xmlstarlet, curl (for the osmx-adiff-builder blueprint scripts).
 
 ############################ Stage 1: osmx (C++) ############################
 FROM debian:bookworm AS osmx-cpp
@@ -12,27 +12,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git ca-certificates cmake clang make \
     libbz2-dev zlib1g-dev libexpat1-dev libssl-dev python3-dev \
  && rm -rf /var/lib/apt/lists/*
-# Sin pin upstream (OSMExpress no está en el Anexo A); clona main. El .osmx lo escribe SIEMPRE
-# osmx (C++); osmx-rs solo lo lee (augmented-diff), minimizando riesgos de compatibilidad LMDB.
+# No upstream pin (OSMExpress is not in Annex A); clones main. The .osmx is ALWAYS written by
+# osmx (C++); osmx-rs only reads it (augmented-diff), minimizing LMDB compatibility risks.
 RUN git clone --recursive https://github.com/bdon/OSMExpress.git /src
 WORKDIR /src
 RUN cmake -DCMAKE_BUILD_TYPE=Release . && make -j"$(nproc)" osmx
-# binario en /src/osmx
+# binary at /src/osmx
 
-############################ Stage 2: tools Rust ############################
+############################ Stage 2: Rust tools ############################
 FROM rust:bookworm AS rust-tools
 ENV DEBIAN_FRONTEND=noninteractive
-# capnproto: codegen de osmx-rs (lib osmx); libxml2-dev/pkg-config/libclang: el binario osmx-rs
-# depende del crate `libxml` (bindings a libxml2, vía bindgen).
+# capnproto: codegen for osmx-rs (lib osmx); libxml2-dev/pkg-config/libclang: the osmx-rs binary
+# depends on the `libxml` crate (libxml2 bindings, via bindgen).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     capnproto pkg-config libxml2-dev clang libclang-dev \
  && rm -rf /var/lib/apt/lists/*
-# osmx-rs: el crate publicado "osmx" es SOLO librería (no tiene binario). El binario CLI vive en el
-# miembro de workspace "bin" (paquete osmx-rs) -> hay que instalarlo desde git.
+# osmx-rs: the published "osmx" crate is library-ONLY (it has no binary). The CLI binary lives in the
+# "bin" workspace member (package osmx-rs) -> it must be installed from git.
 RUN cargo install --git https://github.com/jake-low/osmx-rs --tag v0.3.0 osmx-rs
-# osm-cli: crate binario publicado (produce el binario "osm")
+# osm-cli: published binary crate (produces the "osm" binary)
 RUN cargo install osm-cli
-# binarios en /usr/local/cargo/bin: osmx-rs, osm
+# binaries at /usr/local/cargo/bin: osmx-rs, osm
 
 ############################ Stage 3: runtime ##############################
 FROM debian:bookworm-slim

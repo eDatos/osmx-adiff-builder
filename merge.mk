@@ -1,6 +1,6 @@
 #!/usr/bin/make -f
-# De osmx-adiff-builder (CC0). Fusiona stage-data/split-adiffs/*/ -> bucket-data/changesets/*.adiff
-# (gzip). Único cambio Custom-OSM: el curl de metadata apunta al OSM local (web), no al público.
+# From osmx-adiff-builder (CC0). Merges stage-data/split-adiffs/*/ -> bucket-data/changesets/*.adiff
+# (gzip). Only Custom-OSM change: the metadata curl points to the local OSM (web), not the public one.
 
 .PHONY: all
 .ONESHELL:

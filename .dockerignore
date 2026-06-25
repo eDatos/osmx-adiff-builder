@@ -1,0 +1,9 @@
+# The Dockerfile copies specific files (not `COPY .`); this avoids sending the git history
+# and the blueprint files that don't belong in the image to the daemon.
+.git
+README.md
+LICENSE
+about.html
+upload.sh
+gc.sh
+rclone.conf.example

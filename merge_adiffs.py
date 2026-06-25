@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Combine multiple augmented diff files into one file. Writes the merged file to stdout.
-De osmx-adiff-builder (CC0), sin cambios funcionales.
+From osmx-adiff-builder (CC0), no functional changes.
 
 Usage: merge_adiffs.py INPUT_FILE...
 """
