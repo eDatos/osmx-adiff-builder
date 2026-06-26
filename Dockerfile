@@ -46,7 +46,10 @@ COPY --from=rust-tools /usr/local/cargo/bin/osmx-rs /usr/local/bin/osmx-rs
 COPY --from=rust-tools /usr/local/cargo/bin/osm     /usr/local/bin/osm
 COPY merge_adiffs.py /usr/local/bin/merge_adiffs.py
 COPY update.sh run.sh merge.mk /opt/adiff/
-RUN chmod +x /usr/local/bin/osmx /usr/local/bin/osmx-rs /usr/local/bin/osm \
+# Normalise line endings: the build context may carry CRLF (e.g. git core.autocrlf=true on Windows),
+# which breaks these scripts inside the Linux image ("$'\r': command not found" / syntax errors).
+RUN sed -i 's/\r$//' /opt/adiff/run.sh /opt/adiff/update.sh /opt/adiff/merge.mk /usr/local/bin/merge_adiffs.py \
+ && chmod +x /usr/local/bin/osmx /usr/local/bin/osmx-rs /usr/local/bin/osm \
     /usr/local/bin/merge_adiffs.py /opt/adiff/update.sh /opt/adiff/run.sh
 WORKDIR /opt/adiff
 CMD ["bash", "/opt/adiff/run.sh"]
