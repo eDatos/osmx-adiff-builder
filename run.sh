@@ -1,5 +1,5 @@
 #!/bin/bash
-# adiff-builder loop: waits for the .osmx seed, then every 60s runs update.sh (generates split
+# EDATOS-5784: adiff-builder loop — waits for the .osmx seed, then every 60s runs update.sh (generates split
 # adiffs and advances the .osmx) + merge.mk (merges into bucket-data/changesets/<id>.adiff). flock
 # prevents overlaps. The bucket-data/ output is served by adiff-web (nginx) on :8083.
 set -uo pipefail
