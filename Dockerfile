@@ -1,4 +1,4 @@
-# adiff-builder image (Custom-OSM / ISTAC)
+# EDATOS-5784: adiff-builder image
 # Builds/installs the THREE binaries of the augmented-diff pipeline WITHOUT modifying their code:
 #   - osmx     (C++, bdon/OSMExpress)   -> expand/query/update of the OSMExpress store (.osmx)
 #   - osmx-rs  (Rust, jake-low/osmx-rs) -> augmented-diff --split  (crate published as "osmx")
@@ -12,27 +12,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git ca-certificates cmake clang make \
     libbz2-dev zlib1g-dev libexpat1-dev libssl-dev python3-dev \
  && rm -rf /var/lib/apt/lists/*
-# No upstream pin (OSMExpress is not in Annex A); clones main. The .osmx is ALWAYS written by
+# EDATOS-5784: no upstream pin (OSMExpress is not in Annex A); clones main. The .osmx is ALWAYS written by
 # osmx (C++); osmx-rs only reads it (augmented-diff), minimizing LMDB compatibility risks.
 RUN git clone --recursive https://github.com/bdon/OSMExpress.git /src
 WORKDIR /src
 RUN cmake -DCMAKE_BUILD_TYPE=Release . && make -j"$(nproc)" osmx
-# binary at /src/osmx
+# EDATOS-5784: binary at /src/osmx
 
 ############################ Stage 2: Rust tools ############################
 FROM rust:bookworm AS rust-tools
 ENV DEBIAN_FRONTEND=noninteractive
-# capnproto: codegen for osmx-rs (lib osmx); libxml2-dev/pkg-config/libclang: the osmx-rs binary
+# EDATOS-5784: capnproto codegen for osmx-rs (lib osmx); libxml2-dev/pkg-config/libclang: the osmx-rs binary
 # depends on the `libxml` crate (libxml2 bindings, via bindgen).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     capnproto pkg-config libxml2-dev clang libclang-dev \
  && rm -rf /var/lib/apt/lists/*
-# osmx-rs: the published "osmx" crate is library-ONLY (it has no binary). The CLI binary lives in the
+# EDATOS-5784: osmx-rs — the published "osmx" crate is library-ONLY (it has no binary). The CLI binary lives in the
 # "bin" workspace member (package osmx-rs) -> it must be installed from git.
 RUN cargo install --git https://github.com/jake-low/osmx-rs --tag v0.3.0 osmx-rs
-# osm-cli: published binary crate (produces the "osm" binary)
+# EDATOS-5784: osm-cli published binary crate (produces the "osm" binary)
 RUN cargo install osm-cli
-# binaries at /usr/local/cargo/bin: osmx-rs, osm
+# EDATOS-5784: binaries at /usr/local/cargo/bin: osmx-rs, osm
 
 ############################ Stage 3: runtime ##############################
 FROM debian:bookworm-slim
@@ -46,7 +46,10 @@ COPY --from=rust-tools /usr/local/cargo/bin/osmx-rs /usr/local/bin/osmx-rs
 COPY --from=rust-tools /usr/local/cargo/bin/osm     /usr/local/bin/osm
 COPY merge_adiffs.py /usr/local/bin/merge_adiffs.py
 COPY update.sh run.sh merge.mk /opt/adiff/
-RUN chmod +x /usr/local/bin/osmx /usr/local/bin/osmx-rs /usr/local/bin/osm \
+# EDATOS-5806: normalise line endings — the build context may carry CRLF (e.g. git core.autocrlf=true on Windows),
+# which breaks these scripts inside the Linux image ("$'\r': command not found" / syntax errors).
+RUN sed -i 's/\r$//' /opt/adiff/run.sh /opt/adiff/update.sh /opt/adiff/merge.mk /usr/local/bin/merge_adiffs.py \
+ && chmod +x /usr/local/bin/osmx /usr/local/bin/osmx-rs /usr/local/bin/osm \
     /usr/local/bin/merge_adiffs.py /opt/adiff/update.sh /opt/adiff/run.sh
 WORKDIR /opt/adiff
 CMD ["bash", "/opt/adiff/run.sh"]

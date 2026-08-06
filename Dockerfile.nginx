@@ -1,4 +1,4 @@
-# nginx serving the augmented diffs (:8083). Config baked in (cannot be bind-mounted from the
+# EDATOS-5784: nginx serving the augmented diffs (:8083). Config baked in (cannot be bind-mounted from the
 # network drive). Serves the osmcha-stage volume mounted at /srv (the .adiff files in /srv/bucket-data).
 FROM nginx:alpine
 COPY nginx-adiff.conf /etc/nginx/conf.d/default.conf
