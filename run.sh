@@ -13,6 +13,17 @@ GC_EVERY_SECONDS="${GC_EVERY_SECONDS:-3600}"
 
 mkdir -p "$STAGE/stage-data/split-adiffs" "$STAGE/stage-data/changesets" "$STAGE/bucket-data/changesets"
 
+# EDATOS-5941: keep the heartbeat fresh during a seed step (a big expand outlasts the healthcheck's limit).
+# Not for the loop's cycle: a hung update.sh must still go stale.
+with_heartbeat() {
+  local hb rc
+  ( while :; do touch "$HEARTBEAT"; sleep 10; done ) &
+  hb=$!
+  "$@"; rc=$?
+  kill "$hb" 2>/dev/null
+  return "$rc"
+}
+
 # EDATOS-5941: adiff-builder's half of the Swarm seed: expand the dump replication-job hands over in
 # seed.osm.pbf(.done) and pin its sequenceNumber. Locally bootstrap-adiff.sh does it. See CLAUDE.md.
 seed_from_dump() {
@@ -24,9 +35,9 @@ seed_from_dump() {
   seq="$(sed -n 's/^sequenceNumber=//p' "$seed.done")"
   # A planet.osmx without .done is a partial expand: start over.
   rm -f "$DB" "$DB-lock"
-  osmx expand "$seed" "$DB" || return 1
+  with_heartbeat osmx expand "$seed" "$DB" || return 1
   printf '<osmChange version="0.6"></osmChange>' > "$dir/empty.osc"
-  osmx update "$DB" "$dir/empty.osc" "$seq" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --commit || return 1
+  with_heartbeat osmx update "$DB" "$dir/empty.osc" "$seq" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --commit || return 1
   echo "sequenceNumber=$seq" > "$DB.done"
   rm -f "$seed" "$seed.done" "$dir/empty.osc"
   echo "[adiff] seeded $DB at sequenceNumber=$seq"
