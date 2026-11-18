@@ -14,7 +14,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && rm -rf /var/lib/apt/lists/*
 # EDATOS-5784: no upstream pin (OSMExpress is not in Annex A); clones main. The .osmx is ALWAYS written by
 # osmx (C++); osmx-rs only reads it (augmented-diff), minimizing LMDB compatibility risks.
-RUN git clone --recursive https://github.com/bdon/OSMExpress.git /src
+# EDATOS-5941: pinned so that two CI builds of the same commit produce the same binary.
+ARG OSMEXPRESS_COMMIT=045a515132e91a3679ce3df27329937c9b8b221a
+RUN git clone --recursive https://github.com/bdon/OSMExpress.git /src \
+ && git -C /src checkout "$OSMEXPRESS_COMMIT" && git -C /src submodule update --init --recursive
 WORKDIR /src
 RUN cmake -DCMAKE_BUILD_TYPE=Release . && make -j"$(nproc)" osmx
 # EDATOS-5784: binary at /src/osmx
@@ -45,10 +48,11 @@ COPY --from=osmx-cpp /src/osmx                     /usr/local/bin/osmx
 COPY --from=rust-tools /usr/local/cargo/bin/osmx-rs /usr/local/bin/osmx-rs
 COPY --from=rust-tools /usr/local/cargo/bin/osm     /usr/local/bin/osm
 COPY merge_adiffs.py /usr/local/bin/merge_adiffs.py
-COPY update.sh run.sh merge.mk /opt/adiff/
+# EDATOS-5941: gc.sh too, run hourly by run.sh (retention of stage-data/split-adiffs).
+COPY update.sh run.sh merge.mk gc.sh /opt/adiff/
 # EDATOS-5806: normalise line endings — the build context may carry CRLF (e.g. git core.autocrlf=true on Windows),
 # which breaks these scripts inside the Linux image ("$'\r': command not found" / syntax errors).
-RUN sed -i 's/\r$//' /opt/adiff/run.sh /opt/adiff/update.sh /opt/adiff/merge.mk /usr/local/bin/merge_adiffs.py \
+RUN sed -i 's/\r$//' /opt/adiff/run.sh /opt/adiff/update.sh /opt/adiff/merge.mk /opt/adiff/gc.sh /usr/local/bin/merge_adiffs.py \
  && chmod +x /usr/local/bin/osmx /usr/local/bin/osmx-rs /usr/local/bin/osm \
     /usr/local/bin/merge_adiffs.py /opt/adiff/update.sh /opt/adiff/run.sh
 WORKDIR /opt/adiff
